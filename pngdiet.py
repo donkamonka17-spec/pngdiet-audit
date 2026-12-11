@@ -185,7 +185,7 @@ def _interleave(planes):
     return out
 
 
-DEFAULT_MAX_PIXELS = 16000000
+DEFAULT_MAX_PIXELS = 4000000
 
 
 class Audit:

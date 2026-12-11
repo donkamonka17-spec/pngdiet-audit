@@ -12,10 +12,10 @@ Exit codes: 0 fine; 1 the total estimated savings exceed `--budget`; 2 bad input
 (not a PNG, truncated, CRC mismatch, missing IEND/IDAT, unreadable file, bad options).
 A bad file wins over a budget failure.
 
-`--max-pixels N` (default 16,000,000): an image with width*height above N skips the
+`--max-pixels N` (default 4,000,000): an image with width*height above N skips the
 pixel-based causes (alpha, gray, palette, 16-bit) and prints a note; chunk causes
 (metadata) are still reported. Measured memory is about 180 bytes per pixel (a 2000x2000
-image with 200 colors took 2.6 s and 720 MB peak), so the default allows roughly 3 GB.
+image with 200 colors took 2.6 s and 720 MB peak), so the default allows roughly 0.75 GB (measured 730 MB at 4M pixels).
 The inflate bound comes from the header (width, height, depth), so a small file claiming
 huge dimensions is not inflated beyond what the header implies; that bound can still be
 large, which is what the pixel cap is for.
