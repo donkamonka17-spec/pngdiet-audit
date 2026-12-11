@@ -1,0 +1,34 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    name: tests (py${{ matrix.python }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -W error::DeprecationWarning -m unittest discover -v
+      - name: Exit codes from the command line
+        run: |
+          python pngdiet.py fixtures/01_clean_rgb.png
+          rc=0; python pngdiet.py fixtures/02_unused_alpha.png --budget 100 || rc=$?
+          echo "budget rc=$rc"; [ "$rc" -eq 1 ]
+          rc=0; python pngdiet.py fixtures/missing.png || rc=$?
+          echo "missing rc=$rc"; [ "$rc" -eq 2 ]
