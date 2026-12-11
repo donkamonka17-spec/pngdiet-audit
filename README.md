@@ -64,8 +64,9 @@ written.
   not flagged (only exact matches).
 - Removing iCCP can change how colors render, and eXIf can hold orientation; the tool
   counts the bytes, it does not judge whether removal is safe.
-- Gray-as-RGB images with at most 256 gray levels also trigger `palette_fit`; the
-  combined row picks the better of the two.
+- Gray-as-RGB images with at most 256 gray levels can also match `palette_fit`, but
+  `palette_fit` is reported only when it saves more than 0 bytes; the combined row
+  picks the better of the two.
 - Chunk CRCs are checked; ancillary chunk contents (text, profiles) are not validated.
 
 ## Tests
