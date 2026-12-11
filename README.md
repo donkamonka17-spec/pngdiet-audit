@@ -120,6 +120,7 @@ tIME; pHYs is listed as not counted). A budget of 1396 or more would exit 0.
   `palette_fit` is reported only when it saves more than 0 bytes; the combined row
   picks the better of the two.
 - Chunk CRCs are checked; ancillary chunk contents (text, profiles) are not validated.
+- Python versions: the CI configuration lists Python 3.12 and 3.14 (CI has not run yet), and the tests have been run locally on 3.14 only; the lowest supported Python is untested.
 
 ## Tests
 
