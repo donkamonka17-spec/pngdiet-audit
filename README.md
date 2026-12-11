@@ -50,9 +50,12 @@ written.
 ## What it does not cover
 
 - Estimates are estimates. They match a hand re-encode closely when the file was made
-  with zlib level 6 and drift (20-35% in the test fixtures) for files made with other
-  levels or a stronger encoder (zopfli, oxipng, adaptive filters). See
+  with zlib level 6 and drift (12-35% in the test fixtures) for files made with other
+  levels. Stronger encoders (zopfli, oxipng) and adaptive filters are untested here;
+  expect more drift. See
   `tests/verify_estimates.py` for the numbers.
+- Decompression is bounded: IDAT that inflates past the size the header implies is
+  rejected with exit 2.
 - Palette images, interlaced images and bit depths below 8 are parsed and their chunks
   listed, but pixel causes are not analysed.
 - Not examined: better filter choice, stronger deflate, redundant palette entries,

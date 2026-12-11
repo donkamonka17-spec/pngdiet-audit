@@ -38,10 +38,10 @@ def parse_chunks(data):
             raise PngError("truncated chunk header at byte %d" % pos)
         (length,) = struct.unpack(">I", data[pos:pos + 4])
         ctype = data[pos + 4:pos + 8]
-        if length > 0x7FFFFFFF or pos + 12 + length > len(data):
-            raise PngError("chunk %r runs past end of file" % ctype)
         if not all(65 <= c <= 90 or 97 <= c <= 122 for c in ctype):
             raise PngError("invalid chunk type at byte %d" % (pos + 4))
+        if length > 0x7FFFFFFF or pos + 12 + length > len(data):
+            raise PngError("chunk %s runs past end of file (truncated)" % ctype.decode("ascii"))
         payload = data[pos + 8:pos + 8 + length]
         (crc,) = struct.unpack(">I", data[pos + 8 + length:pos + 12 + length])
         if zlib.crc32(ctype + payload) & 0xFFFFFFFF != crc:
@@ -205,10 +205,15 @@ class Audit:
             return
         try:
             comp = b"".join(p for t, p in self.chunks if t == "IDAT")
-            raw = zlib.decompress(comp)
+            ch = CHANNELS[ct]
+            # Exact size a non-interlaced image must inflate to; anything bigger is rejected.
+            limit = h * ((w * ch * depth + 7) // 8 + 1)
+            d = zlib.decompressobj()
+            raw = d.decompress(comp, limit + 1)
         except zlib.error as e:
             raise PngError("IDAT does not decompress (%s)" % e)
-        ch = CHANNELS[ct]
+        if len(raw) > limit or d.unconsumed_tail:
+            raise PngError("IDAT inflates past the %d bytes the header allows" % limit)
         flat = unfilter(raw, w, h, ch, depth)
         S = list(flat) if depth == 8 else list(struct.unpack(">%dH" % (len(flat) // 2), flat))
         orig_z = len(comp)
@@ -269,8 +274,8 @@ class Audit:
                 if has_alpha and any(p[3] != 255 for p in uniq):
                     extra += 12 + n
                 # an existing PLTE/tRNS/bKGD-free truecolor file has none of these
-                self.found["palette_fit"] = True
                 self.saving["palette_fit"] = est([idx], 1, pd, extra)
+                self.found["palette_fit"] = self.saving["palette_fit"] > 0
                 cands.append(("palette, %d-bit indices" % pd, self.saving["palette_fit"]))
         if cands:
             self.pixel_choice, self.pixel_total = max(cands, key=lambda c: c[1])

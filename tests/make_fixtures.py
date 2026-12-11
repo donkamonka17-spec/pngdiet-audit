@@ -50,9 +50,9 @@ def build(level=6):
     # 02: RGBA with alpha always 255
     a = enc(W, H, 6, 8, flat([p + (255,) for p in rgb]))
     specs.append(spec("02_unused_alpha", ["unused_alpha"], a, enc(W, H, 2, 8, flat(rgb))))
-    # 03: gray stored as RGB (also <=256 colors, so palette_fit fires too)
+    # 03: gray stored as RGB (<=256 colors too, but palette saves nothing here: found=no)
     g = gray_noise(random.Random(3))
-    specs.append(spec("03_gray_as_rgb", ["gray_as_rgb", "palette_fit"],
+    specs.append(spec("03_gray_as_rgb", ["gray_as_rgb"],
                       enc(W, H, 2, 8, flat([(v, v, v) for v in g]), filt="sub"),
                       enc(W, H, 0, 8, g, filt="sub")))
     # 04: 12 colors in truecolor

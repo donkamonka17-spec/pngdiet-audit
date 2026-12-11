@@ -122,6 +122,34 @@ class CliTests(unittest.TestCase):
         self.assertEqual(run([self.path("01_clean_rgb.png"), "--budget", "-5"])[0], 2)
         self.assertEqual(run([self.path("01_clean_rgb.png"), "--budget", "x"])[0], 2)
 
+    def test_decompression_bomb_rejected(self):
+        import struct
+        import zlib
+        import pnglib
+        idat = zlib.compress(bytes(8 * 1024 * 1024), 9)   # tiny file, 8 MiB inflated
+        data = (pngdiet.SIGNATURE + pnglib.chunk("IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
+                + pnglib.chunk("IDAT", idat) + pnglib.chunk("IEND", b""))
+        self.assertLess(len(data), 20000)
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+            p = os.path.join(d, "bomb.png")
+            with open(p, "wb") as f:
+                f.write(data)
+            code, out, err = run([p])
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertIn("inflates past", err)
+
+    def test_truncation_names_chunk_readably(self):
+        good = make_fixtures.SPECS[1]["orig"]
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+            p = os.path.join(d, "t.png")
+            with open(p, "wb") as f:
+                f.write(good[:-20])
+            code, _, err = run([p])
+        self.assertEqual(code, 2)
+        self.assertNotIn("b'", err)
+        self.assertIn("chunk IDAT", err)
+
     def test_bad_file_beats_budget(self):
         code, _, _ = run([self.path("02_unused_alpha.png"), os.path.join(FIX, "nope.png"),
                           "--budget", "0"])
