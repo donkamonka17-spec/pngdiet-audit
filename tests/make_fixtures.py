@@ -1,4 +1,4 @@
-"""Generate the 10 fixture PNGs into ../fixtures and expose SPECS for the tests.
+"""Generate the 11 fixture PNGs into ../fixtures and expose SPECS for the tests.
 
 Each spec: name, expected causes, original bytes, and `fixed` bytes (the same image
 re-encoded by hand with the fix applied, same zlib level and filter as the original).
@@ -50,9 +50,9 @@ def build(level=6):
     # 02: RGBA with alpha always 255
     a = enc(W, H, 6, 8, flat([p + (255,) for p in rgb]))
     specs.append(spec("02_unused_alpha", ["unused_alpha"], a, enc(W, H, 2, 8, flat(rgb))))
-    # 03: gray stored as RGB (<=256 colors too, but palette saves nothing here: found=no)
+    # 03: gray stored as RGB (also <=256 colors: a sorted palette saves some, gray saves more)
     g = gray_noise(random.Random(3))
-    specs.append(spec("03_gray_as_rgb", ["gray_as_rgb"],
+    specs.append(spec("03_gray_as_rgb", ["gray_as_rgb", "palette_fit"],
                       enc(W, H, 2, 8, flat([(v, v, v) for v in g]), filt="sub"),
                       enc(W, H, 0, 8, g, filt="sub")))
     # 04: 12 colors in truecolor
@@ -102,6 +102,16 @@ def build(level=6):
     specs.append(spec("10_gray16", ["sixteen_bit_low_precision"],
                       enc(W, H, 0, 16, [v * 257 for v in g], filt="sub"),
                       enc(W, H, 0, 8, g, filt="sub")))
+    # 11: smooth diagonal gradient with 200 colors in truecolor, per-row filters mostly Paeth
+    # (4) with some Up (2) and Sub (1), as in the real sc_good miss: the old estimate scaled by
+    # a single-dominant-filter recompression and swallowed the palette saving
+    pal11 = [((40 + i) & 255, (200 - i) & 255, 128 + (i * 3) % 50) for i in range(200)]
+    W11, H11 = 128, 128
+    idx11 = [((x * 5 + y * 3) // 4 + ((x * y) % 11 == 0)) % 200
+             for y in range(H11) for x in range(W11)]
+    specs.append(spec("11_palette_mixed_filter", ["palette_fit"],
+                      enc(W11, H11, 2, 8, flat([pal11[i] for i in idx11]), filt="mixed"),
+                      enc(W11, H11, 3, 8, idx11, plte=pal11, filt="mixed")))
     return specs
 
 

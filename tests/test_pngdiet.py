@@ -24,8 +24,8 @@ def run(argv):
 
 
 class FixtureTests(unittest.TestCase):
-    def test_ten_fixtures_on_disk_match_generator(self):
-        self.assertEqual(len(make_fixtures.SPECS), 10)
+    def test_fixtures_on_disk_match_generator(self):
+        self.assertEqual(len(make_fixtures.SPECS), 11)
         for s in make_fixtures.SPECS:
             with open(os.path.join(FIX, s["name"] + ".png"), "rb") as f:
                 self.assertEqual(f.read(), s["orig"], s["name"])
@@ -42,6 +42,25 @@ class FixtureTests(unittest.TestCase):
                 self.assertEqual(est, 0, name)
             else:
                 self.assertLessEqual(abs(err), 10.0, "%s est %d measured %d" % (name, est, meas))
+
+    def test_palette_saving_not_swallowed_on_mixed_filter_file(self):
+        spec = make_fixtures.SPECS[10]
+        a = pngdiet.Audit(spec["orig"])
+        meas = len(spec["orig"]) - len(spec["fixed"])
+        self.assertGreater(meas, 500)
+        self.assertTrue(a.found["palette_fit"])
+        # palette row and combined row agree
+        self.assertEqual(a.pixel_total, a.saving["palette_fit"])
+        self.assertTrue(a.pixel_choice.startswith("palette"))
+        self.assertLessEqual(abs(a.saving["palette_fit"] - meas) / meas, 0.10)
+
+    def test_no_palette_row_without_palette_saving(self):
+        # a combined row that names the palette must have a found palette_fit row
+        for s in make_fixtures.SPECS:
+            a = pngdiet.Audit(s["orig"])
+            if a.pixel_choice.startswith("palette"):
+                self.assertTrue(a.found["palette_fit"], s["name"])
+                self.assertEqual(a.pixel_total, a.saving["palette_fit"], s["name"])
 
     def test_metadata_chunks_listed_with_sizes(self):
         spec = [s for s in make_fixtures.SPECS if s["name"] == "06_metadata"][0]

@@ -141,27 +141,40 @@ def pack_rows(vals, w, h, ch, depth):
     return rows
 
 
-def best_z(vals, w, h, ch, depth, only=None):
-    """zlib size (level 6) with one uniform filter (0 none, 1 Sub, 2 Up); smallest of the
-    three when `only` is not one of them."""
+def _filter_row(ft, r, prev, bpp):
+    n = len(r)
+    if ft == 0:
+        return r
+    if ft == 1:
+        return bytes((r[i] - (r[i - bpp] if i >= bpp else 0)) & 255 for i in range(n))
+    if ft == 2:
+        return bytes((a - b) & 255 for a, b in zip(r, prev))
+    if ft == 3:
+        return bytes((r[i] - (((r[i - bpp] if i >= bpp else 0) + prev[i]) >> 1)) & 255
+                     for i in range(n))
+    out = bytearray(n)
+    for i in range(n):
+        a = r[i - bpp] if i >= bpp else 0
+        b = prev[i]
+        c = prev[i - bpp] if i >= bpp else 0
+        p = a + b - c
+        pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+        out[i] = (r[i] - (a if pa <= pb and pa <= pc else (b if pb <= pc else c))) & 255
+    return bytes(out)
+
+
+def filtered_z(vals, w, h, ch, depth, types):
+    """zlib size (level 6) of the image re-filtered row by row with the filter types
+    `types` (one per row: the file's own per-row choice) and compressed as one stream."""
     rows = pack_rows(vals, w, h, ch, depth)
     bpp = max(1, ch * depth // 8)
-    best = None
-    for ft in ((only,) if only in (0, 1, 2) else (0, 1, 2)):
-        out = bytearray()
-        prev = bytes(len(rows[0]))
-        for r in rows:
-            out.append(ft)
-            if ft == 0:
-                out += r
-            elif ft == 1:
-                out += bytes((r[i] - (r[i - bpp] if i >= bpp else 0)) & 255 for i in range(len(r)))
-            else:
-                out += bytes((a - b) & 255 for a, b in zip(r, prev))
-            prev = r
-        z = len(zlib.compress(bytes(out), 6))
-        best = z if best is None else min(best, z)
-    return best
+    out = bytearray()
+    prev = bytes(len(rows[0]))
+    for ft, r in zip(types, rows):
+        out.append(ft)
+        out += _filter_row(ft, r, prev, bpp)
+        prev = r
+    return len(zlib.compress(bytes(out), 6))
 
 
 def _interleave(planes):
@@ -218,18 +231,16 @@ class Audit:
         S = list(flat) if depth == 8 else list(struct.unpack(">%dH" % (len(flat) // 2), flat))
         orig_z = len(comp)
         stride = (w * ch * depth + 7) // 8
-        used = [raw[y * (stride + 1)] for y in range(h)]
-        only = max(set(used), key=used.count)   # dominant filter of the original file
-        orig_ref = best_z(S, w, h, ch, depth, only)
+        used = [raw[y * (stride + 1)] for y in range(h)]   # the file's own filter per row
         planes = [S[k::ch] for k in range(ch)]
         top = 255 if depth == 8 else 65535
         has_alpha = ct in (4, 6)
         color = ct in (2, 6)
 
         def est(new_planes, nch, ndepth, extra=0):
-            nz = best_z(_interleave(new_planes), w, h, nch, ndepth, only)
-            e = nz * orig_z / max(orig_ref, 1)
-            return max(0, int(round(orig_z - e - extra)))
+            # Same per-row filters and level 6, compared with the real IDAT size (no scaling).
+            nz = filtered_z(_interleave(new_planes), w, h, nch, ndepth, used)
+            return max(0, orig_z - nz - extra)
 
         low16 = depth == 16 and all((v >> 8) == (v & 255) for v in S)
         base, bdepth = planes, depth
@@ -269,14 +280,18 @@ class Audit:
             if len(uniq) <= 256:
                 n = len(uniq)
                 pd = 1 if n <= 2 else 2 if n <= 4 else 4 if n <= 16 else 8
-                idx = [uniq[p] for p in pix]
+                # Index order changes how well the data compresses: try first-appearance order
+                # and sorted-color order, as encoders do, and keep the smaller.
+                order = {p: i for i, p in enumerate(sorted(uniq))}
+                idx_sets = [[uniq[p] for p in pix], [order[p] for p in pix]]
                 extra = 12 + 3 * n
                 if has_alpha and any(p[3] != 255 for p in uniq):
                     extra += 12 + n
                 # an existing PLTE/tRNS/bKGD-free truecolor file has none of these
-                self.saving["palette_fit"] = est([idx], 1, pd, extra)
+                self.saving["palette_fit"] = max(est([ix], 1, pd, extra) for ix in idx_sets)
                 self.found["palette_fit"] = self.saving["palette_fit"] > 0
-                cands.append(("palette, %d-bit indices" % pd, self.saving["palette_fit"]))
+                if self.found["palette_fit"]:
+                    cands.append(("palette, %d-bit indices" % pd, self.saving["palette_fit"]))
         if cands:
             self.pixel_choice, self.pixel_total = max(cands, key=lambda c: c[1])
 
