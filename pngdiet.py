@@ -185,8 +185,12 @@ def _interleave(planes):
     return out
 
 
+DEFAULT_MAX_PIXELS = 16000000
+
+
 class Audit:
-    def __init__(self, data):
+    def __init__(self, data, max_pixels=DEFAULT_MAX_PIXELS):
+        self.max_pixels = max_pixels
         self.size = len(data)
         self.chunks = parse_chunks(data)
         self.ihdr = parse_ihdr(self.chunks[0][1])
@@ -215,6 +219,11 @@ class Audit:
             return
         if depth < 8:
             self.pixel_note = "bit depth below 8: pixel causes not analysed"
+            return
+        if w * h > self.max_pixels:
+            self.pixel_note = ("%d x %d = %d pixels is above --max-pixels %d: pixel causes "
+                               "skipped (chunk causes still reported)"
+                               % (w, h, w * h, self.max_pixels))
             return
         try:
             comp = b"".join(p for t, p in self.chunks if t == "IDAT")
@@ -329,6 +338,9 @@ def main(argv=None):
     ap.add_argument("files", nargs="+", help="PNG files to audit")
     ap.add_argument("--budget", type=int, metavar="BYTES",
                     help="exit 1 if total estimated savings exceed BYTES")
+    ap.add_argument("--max-pixels", type=int, metavar="N", default=DEFAULT_MAX_PIXELS,
+                    help="skip pixel-based causes for images with width*height above N "
+                         "(default %d; about 180 bytes of memory per pixel)" % DEFAULT_MAX_PIXELS)
     try:
         args = ap.parse_args(argv)
     except SystemExit as e:
@@ -336,13 +348,16 @@ def main(argv=None):
     if args.budget is not None and args.budget < 0:
         print("error: --budget must be >= 0", file=sys.stderr)
         return 2
+    if args.max_pixels < 0:
+        print("error: --max-pixels must be >= 0", file=sys.stderr)
+        return 2
     grand = 0
     bad = False
     for path in args.files:
         try:
             with open(path, "rb") as f:
                 data = f.read()
-            a = Audit(data)
+            a = Audit(data, args.max_pixels)
         except (OSError, PngError) as e:
             print("error: %s: %s" % (path, e), file=sys.stderr)
             bad = True

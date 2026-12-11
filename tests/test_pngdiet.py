@@ -169,6 +169,34 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("b'", err)
         self.assertIn("chunk IDAT", err)
 
+    def test_pixel_cap_hit_skips_pixel_causes_keeps_chunk_causes(self):
+        code, out, _ = run([self.path("02_unused_alpha.png"), "--max-pixels", "10"])
+        self.assertEqual(code, 0)
+        self.assertIn("above --max-pixels 10", out)
+        self.assertIn("pixel causes skipped", out)
+        a = pngdiet.Audit(make_fixtures.SPECS[1]["orig"], 10)
+        self.assertFalse(a.found["unused_alpha"])
+        self.assertEqual(a.pixel_total, 0)
+        # chunk causes still reported on a capped file with metadata
+        for s in make_fixtures.SPECS:
+            full = pngdiet.Audit(s["orig"])
+            capped = pngdiet.Audit(s["orig"], 10)
+            self.assertEqual(capped.saving["ancillary_metadata"],
+                             full.saving["ancillary_metadata"], s["name"])
+
+    def test_pixel_cap_raised_analyses_small_file(self):
+        code, out, _ = run([self.path("02_unused_alpha.png"), "--max-pixels", "10000"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("--max-pixels", out)
+        a = pngdiet.Audit(make_fixtures.SPECS[1]["orig"], 10000)
+        self.assertTrue(a.found["unused_alpha"])
+        # default cap is 16 million
+        self.assertEqual(pngdiet.DEFAULT_MAX_PIXELS, 16000000)
+
+    def test_bad_max_pixels_exit_2(self):
+        code, _, _ = run([self.path("02_unused_alpha.png"), "--max-pixels", "-1"])
+        self.assertEqual(code, 2)
+
     def test_bad_file_beats_budget(self):
         code, _, _ = run([self.path("02_unused_alpha.png"), os.path.join(FIX, "nope.png"),
                           "--budget", "0"])

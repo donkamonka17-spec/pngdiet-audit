@@ -6,11 +6,19 @@ It never rewrites, creates or deletes a file. One script, Python standard librar
 
 ## Usage
 
-    python3 pngdiet.py FILE.png [FILE2.png ...] [--budget BYTES]
+    python3 pngdiet.py FILE.png [FILE2.png ...] [--budget BYTES] [--max-pixels N]
 
 Exit codes: 0 fine; 1 the total estimated savings exceed `--budget`; 2 bad input
 (not a PNG, truncated, CRC mismatch, missing IEND/IDAT, unreadable file, bad options).
 A bad file wins over a budget failure.
+
+`--max-pixels N` (default 16,000,000): an image with width*height above N skips the
+pixel-based causes (alpha, gray, palette, 16-bit) and prints a note; chunk causes
+(metadata) are still reported. Measured memory is about 180 bytes per pixel (a 2000x2000
+image with 200 colors took 2.6 s and 720 MB peak), so the default allows roughly 3 GB.
+The inflate bound comes from the header (width, height, depth), so a small file claiming
+huge dimensions is not inflated beyond what the header implies; that bound can still be
+large, which is what the pixel cap is for.
 
 Example output (fixture `02_unused_alpha.png`):
 
@@ -50,14 +58,16 @@ better. Nothing is written.
 
 ## What it does not cover
 
-- Estimates are estimates. They match a hand re-encode closely when the file was made
-  with zlib level 6 and drift for files made with other
-  levels (the real IDAT is compared with a level-6 estimate; at levels 1 and 9 the
-  fixtures landed within about 11% (worst: the mixed-filter one at level 9), but that is eleven small synthetic files). Stronger encoders (zopfli, oxipng) and adaptive filters are untested here;
-  expect more drift. See
-  `tests/verify_estimates.py` for the numbers.
+- Estimates are estimates, and they can be wrong. Measured on 22 files (the 11 synthetic
+  fixtures plus 11 Pillow-made files, compared with an independent re-encode): at zlib
+  level 6 the error is about 5% typical; at other levels (1, 9) or where a single uniform
+  filter beats the file's own per-row filters it is up to about 35%, mostly
+  under-estimating. At level 1 the estimate can be wrong in sign: one file was estimated
+  to save 5543 bytes while a level-1 re-encode lost 876 bytes. Treat numbers as rough
+  guidance, not a promise. Stronger encoders (zopfli, oxipng), interlaced files and tRNS
+  palette targets are untested. See `tests/verify_estimates.py` for the fixture numbers.
 - Decompression is bounded: IDAT that inflates past the size the header implies is
-  rejected with exit 2.
+  rejected with exit 2. Images above `--max-pixels` skip pixel causes (see Usage).
 - Palette images, interlaced images and bit depths below 8 are parsed and their chunks
   listed, but pixel causes are not analysed.
 - Not examined: better filter choice, stronger deflate, redundant palette entries,
