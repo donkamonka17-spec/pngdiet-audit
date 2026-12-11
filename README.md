@@ -90,8 +90,9 @@ Text taken from the files you scan is printed escaped so that a crafted name can
 
 ### When not to trust the numbers
 
-- Estimates assume zlib level 6; a file made at level 1 or 9 can be off by up to about 35%,
-  and at level 1 even the sign can be wrong.
+- Estimates assume zlib level 6; a file made at level 1 or 9 had a median error of about 34 to 38 percent on the Pillow-made set
+  (see "What it does not cover" for the measurements).
+- Noisy or photographic content is estimated worse than smooth or flat content.
 - Files whose own per-row filters beat a single uniform filter, or the reverse, shift the error.
 - Interlaced, palette and sub-8-bit sources get no pixel analysis, so a low TOTAL there means
   "not examined", not "nothing to save".
@@ -100,14 +101,26 @@ Text taken from the files you scan is printed escaped so that a crafted name can
 
 ## What it does not cover
 
-- Estimates are estimates, and they can be wrong. Measured on 22 files (the 11 synthetic
-  fixtures plus 11 Pillow-made files, compared with an independent re-encode): at zlib
-  level 6 the error is about 5% typical; at other levels (1, 9) or where a single uniform
-  filter beats the file's own per-row filters it is up to about 35%, mostly
-  under-estimating. At level 1 the estimate can be wrong in sign: one file was estimated
-  to save 5543 bytes while a level-1 re-encode lost 876 bytes. Treat numbers as rough
-  guidance, not a promise. Stronger encoders (zopfli, oxipng), interlaced files and tRNS
-  palette targets are untested. See `tests/verify_estimates.py` for the fixture numbers.
+- Estimates are estimates, and they can be wrong; how wrong depends on the image content.
+  Error is (estimate - measured) / measured, where measured is the original size minus the size
+  of the same image re-encoded by hand with the fix applied, at the same zlib level.
+  - The 11 synthetic fixtures (`tests/verify_estimates.py`): at level 6 every error is within
+    0.1%; at level 1 up to 8.4%; at level 9 up to 11.3%. These are the best case: the fixtures
+    are made by the same small encoder the tests use.
+  - 76 Pillow-made 128x96 files at level 6 (alpha, gray-as-RGB, 40-color and 16-bit causes, on
+    five kinds of content; savings of at least 50 bytes): median absolute error 11%, and 43 of
+    the 76 were off by more than 10%. By content: smooth gradients about 0.5%, flat shapes and
+    flat blocks 3-4%, noisy gradients 15%, photo-like (smooth plus slight noise) 23%. Errors on
+    noisy or photo-like content were mostly under-estimates (gray -13% to -16%, 16-bit -17% to
+    -29%), but dropping an unused alpha channel was over-estimated by 93% on noisy gradients
+    and under-estimated by 70% on photo-like content.
+  - The same files at other levels were worse: median absolute error 38% at level 1 and 34% at
+    level 9, and a saving of a few bytes can be wrong by several times.
+  - These Pillow-made measurements come from a one-off script that is not part of this repository,
+    use one encoder and synthetic images, and were not run on real photos or screenshots. Treat
+    numbers as rough guidance, not a promise: treat the byte count as an estimate.
+    Metadata savings (tEXt, zTXt, iTXt, eXIf, iCCP, tIME) were exact on the metadata fixture at all three levels.
+    Stronger encoders (zopfli, oxipng), interlaced files and tRNS palette targets are untested.
 - Decompression is bounded: IDAT that inflates past the size the header implies is
   rejected with exit 2. Images above `--max-pixels` skip pixel causes (see Usage).
 - Palette images, interlaced images and bit depths below 8 are parsed and their chunks
