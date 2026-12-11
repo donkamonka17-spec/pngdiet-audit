@@ -190,7 +190,7 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("--max-pixels", out)
         a = pngdiet.Audit(make_fixtures.SPECS[1]["orig"], 10000)
         self.assertTrue(a.found["unused_alpha"])
-        # default cap is 16 million
+        # default cap is 4 million
         self.assertEqual(pngdiet.DEFAULT_MAX_PIXELS, 4000000)
 
     def test_bad_max_pixels_exit_2(self):
