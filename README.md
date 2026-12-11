@@ -15,7 +15,7 @@ A bad file wins over a budget failure.
 `--max-pixels N` (default 4,000,000): an image with width*height above N skips the
 pixel-based causes (alpha, gray, palette, 16-bit) and prints a note; chunk causes
 (metadata) are still reported. Measured memory is about 180 bytes per pixel (a 2000x2000
-image with 200 colors took 2.6 s and 720 MB peak), so the default allows roughly 0.75 GB (measured 730 MB at 4M pixels).
+image with 200 colors took 2.6 s and 720 MB peak), so for 8-bit images the default allows roughly 0.75 GB (measured 730 MB at 4M pixels). 16-bit RGBA costs more per pixel: a 2000x2000 one measured 900 MB, and 1352 MB when the 16-bit cause fires (high and low bytes equal), at the default cap.
 The inflate bound comes from the header (width, height, depth), so a small file claiming
 huge dimensions is not inflated beyond what the header implies; that bound can still be
 large, which is what the pixel cap is for.

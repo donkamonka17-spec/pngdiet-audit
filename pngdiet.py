@@ -258,6 +258,8 @@ class Audit:
             raw = d.decompress(comp, limit + 1)
         except zlib.error as e:
             raise PngError("IDAT does not decompress (%s)" % e)
+        except OverflowError:
+            raise PngError("image dimensions are too large to analyse")
         if len(raw) > limit or d.unconsumed_tail:
             raise PngError("IDAT inflates past the %d bytes the header allows" % limit)
         flat = unfilter(raw, w, h, ch, depth)

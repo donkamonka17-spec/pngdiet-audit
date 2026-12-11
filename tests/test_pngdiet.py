@@ -158,6 +158,24 @@ class CliTests(unittest.TestCase):
         self.assertEqual(len(err.strip().splitlines()), 1)
         self.assertIn("inflates past", err)
 
+    def test_huge_dimensions_with_huge_cap_exit_2_without_traceback(self):
+        import struct
+        import zlib
+        import pnglib
+        data = (pngdiet.SIGNATURE
+                + pnglib.chunk("IHDR", struct.pack(">IIBBBBB", 4294967295, 4294967295, 8, 0, 0, 0, 0))
+                + pnglib.chunk("IDAT", zlib.compress(b"\0")) + pnglib.chunk("IEND", b""))
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+            p = os.path.join(d, "huge.png")
+            with open(p, "wb") as f:
+                f.write(data)
+            code, out, err = run([p, "--max-pixels", "99999999999999999999"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertTrue(err.startswith("error: "))
+        self.assertIn("too large", err)
+
     def test_truncation_names_chunk_readably(self):
         good = make_fixtures.SPECS[1]["orig"]
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
