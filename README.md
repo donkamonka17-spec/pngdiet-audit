@@ -56,6 +56,46 @@ with zlib level 6 and subtracts that from the file's real IDAT size (no scaling)
 palette_fit it tries two index orders (first appearance, sorted colors) and keeps the
 better. Nothing is written.
 
+## Reading the output
+
+From the repo root:
+
+    python3 pngdiet.py fixtures/02_unused_alpha.png
+
+    fixtures/02_unused_alpha.png: 19571 bytes, 96x64, bit depth 8, color type 6 (RGBA)
+      ancillary chunks: none
+      cause                       found  est. savings (bytes)
+      unused_alpha                yes        1999  alpha channel all opaque
+      gray_as_rgb                 no            0  gray stored as RGB
+      ...                         (palette_fit, sixteen_bit_low_precision, ancillary_metadata: no, 0)
+      pixel causes combined                  1999  (reduced format)
+      TOTAL (combined+metadata)              1999
+    total estimated savings: 1999 bytes
+
+- Line 1: real file size on disk, then dimensions, bit depth and color type.
+- `ancillary chunks: none`: nothing removable. Otherwise each chunk is listed with its size.
+- `found yes` and a number: that cause applies, with its own estimate (not added to the others).
+- `pixel causes combined`: the best single reduced format, since pixel causes overlap.
+- `TOTAL`: combined plus metadata; this is the number `--budget` is compared with.
+
+With a budget (exit code 1 when TOTAL, summed over files, is above it):
+
+    python3 pngdiet.py fixtures/06_metadata.png --budget 100; echo "exit=$?"
+
+The last lines are `total estimated savings: 1396 bytes`, `over budget: 1396 > 100` and
+`exit=1`. Here the savings are all `ancillary_metadata` (iCCP, tEXt, zTXt, iTXt, eXIf,
+tIME; pHYs is listed as not counted). A budget of 1396 or more would exit 0.
+
+### When not to trust the numbers
+
+- Estimates assume zlib level 6; a file made at level 1 or 9 can be off by up to about 35%,
+  and at level 1 even the sign can be wrong.
+- Files whose own per-row filters beat a single uniform filter, or the reverse, shift the error.
+- Interlaced, palette and sub-8-bit sources get no pixel analysis, so a low TOTAL there means
+  "not examined", not "nothing to save".
+- Images above `--max-pixels` skip pixel causes; only metadata is counted.
+- Stronger encoders (zopfli, oxipng) will find more (or different) savings than shown.
+
 ## What it does not cover
 
 - Estimates are estimates, and they can be wrong. Measured on 22 files (the 11 synthetic
