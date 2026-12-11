@@ -27,8 +27,12 @@ Example output (fixture `02_unused_alpha.png`):
       cause                       found  est. savings (bytes)
       unused_alpha                yes        1999  alpha channel all opaque
       gray_as_rgb                 no            0  gray stored as RGB
-      ...
+      palette_fit                 no            0  <=256 colors as truecolor
+      sixteen_bit_low_precision   no            0  16-bit holding 8-bit data
+      ancillary_metadata          no            0  removable metadata chunks
+      pixel causes combined                  1999  (reduced format)
       TOTAL (combined+metadata)              1999
+    total estimated savings: 1999 bytes
 
 ## What it reports
 
@@ -67,7 +71,9 @@ From the repo root:
       cause                       found  est. savings (bytes)
       unused_alpha                yes        1999  alpha channel all opaque
       gray_as_rgb                 no            0  gray stored as RGB
-      ...                         (rows abridged: palette_fit, sixteen_bit_low_precision, ancillary_metadata: no, 0)
+      palette_fit                 no            0  <=256 colors as truecolor
+      sixteen_bit_low_precision   no            0  16-bit holding 8-bit data
+      ancillary_metadata          no            0  removable metadata chunks
       pixel causes combined                  1999  (reduced format)
       TOTAL (combined+metadata)              1999
     total estimated savings: 1999 bytes
