@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """pngdiet-audit: report where a PNG file's bytes could be saved.
 
 Read-only. Never rewrites, creates or deletes any file. Python standard library only.

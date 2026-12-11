@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Print estimate vs measured saving per fixture (measured = original size - hand-fixed size)."""
 import os
 import sys

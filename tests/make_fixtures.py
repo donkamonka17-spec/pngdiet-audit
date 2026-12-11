@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate the 10 fixture PNGs into ../fixtures and expose SPECS for the tests.
 
 Each spec: name, expected causes, original bytes, and `fixed` bytes (the same image
