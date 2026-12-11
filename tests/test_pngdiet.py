@@ -1,0 +1,144 @@
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, ".."))
+import make_fixtures  # noqa: E402
+import pngdiet  # noqa: E402
+import verify_estimates  # noqa: E402
+
+FIX = os.path.join(HERE, "..", "fixtures")
+CAUSE_NAMES = [c for c, _ in pngdiet.CAUSES]
+
+
+def run(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = pngdiet.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class FixtureTests(unittest.TestCase):
+    def test_ten_fixtures_on_disk_match_generator(self):
+        self.assertEqual(len(make_fixtures.SPECS), 10)
+        for s in make_fixtures.SPECS:
+            with open(os.path.join(FIX, s["name"] + ".png"), "rb") as f:
+                self.assertEqual(f.read(), s["orig"], s["name"])
+
+    def test_found_causes_match_what_was_built_in(self):
+        for s in make_fixtures.SPECS:
+            a = pngdiet.Audit(s["orig"])
+            found = {c for c in CAUSE_NAMES if a.found[c]}
+            self.assertEqual(found, s["expected"], s["name"])
+
+    def test_estimate_within_10_percent_of_hand_fix(self):
+        for name, est, meas, err in verify_estimates.rows(6):
+            if meas == 0:
+                self.assertEqual(est, 0, name)
+            else:
+                self.assertLessEqual(abs(err), 10.0, "%s est %d measured %d" % (name, est, meas))
+
+    def test_metadata_chunks_listed_with_sizes(self):
+        spec = [s for s in make_fixtures.SPECS if s["name"] == "06_metadata"][0]
+        a = pngdiet.Audit(spec["orig"])
+        sizes = dict(a.ancillary)
+        for t in ("tEXt", "zTXt", "iTXt", "eXIf", "iCCP", "tIME", "pHYs"):
+            self.assertIn(t, sizes)
+        self.assertEqual(sizes["tIME"], 7 + 12)
+        self.assertEqual(sizes["pHYs"], 9 + 12)
+        self.assertEqual(a.saving["ancillary_metadata"],
+                         sum(v for k, v in sizes.items() if k != "pHYs"))
+
+    def test_header_report(self):
+        a = pngdiet.Audit(make_fixtures.SPECS[9]["orig"])
+        self.assertEqual((a.ihdr["depth"], a.ihdr["ct"]), (16, 0))
+
+
+class FilterTests(unittest.TestCase):
+    def test_all_filter_types_decode(self):
+        import pnglib
+        import zlib
+        # hand-built 4x4 gray image using filters 0-4, one per row
+        w = h = 4
+        img = [[(x * 37 + y * 11) & 255 for x in range(w)] for y in range(h)]
+        raw = bytearray()
+        prev = [0] * w
+        for y, row in enumerate(img):
+            ft = y % 5
+            raw.append(ft)
+            for x, v in enumerate(row):
+                a = row[x - 1] if x else 0
+                b = prev[x]
+                c = prev[x - 1] if x else 0
+                p = a + b - c
+                pr = [0, a, b, (a + b) >> 1,
+                      a if abs(p - a) <= abs(p - b) and abs(p - a) <= abs(p - c)
+                      else (b if abs(p - b) <= abs(p - c) else c)][ft]
+                raw.append((v - pr) & 255)
+            prev = row
+        out = pngdiet.unfilter(bytes(raw), w, h, 1, 8)
+        self.assertEqual(list(out), [v for r in img for v in r])
+        del pnglib, zlib
+
+
+class CliTests(unittest.TestCase):
+    def path(self, name):
+        return os.path.join(FIX, name)
+
+    def test_ok_exit_0_and_table(self):
+        code, out, _ = run([self.path("02_unused_alpha.png")])
+        self.assertEqual(code, 0)
+        self.assertIn("unused_alpha", out)
+        self.assertIn("TOTAL", out)
+        self.assertIn("1999", out)
+
+    def test_budget_exit_codes(self):
+        f = self.path("02_unused_alpha.png")
+        self.assertEqual(run([f, "--budget", "1998"])[0], 1)
+        self.assertEqual(run([f, "--budget", "1999"])[0], 0)
+        self.assertEqual(run([self.path("01_clean_rgb.png"), "--budget", "0"])[0], 0)
+
+    def test_bad_input_exit_2(self):
+        good = make_fixtures.SPECS[1]["orig"]
+        bad_crc = bytearray(good)
+        bad_crc[40] ^= 0xFF
+        cases = {"empty": b"", "text": b"hello world, not a png", "trunc": good[:60],
+                 "crc": bytes(bad_crc), "noiend": good[:-12]}
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+            for name, data in cases.items():
+                p = os.path.join(d, name + ".png")
+                with open(p, "wb") as f:
+                    f.write(data)
+                code, out, err = run([p])
+                self.assertEqual(code, 2, name)
+                self.assertIn("error", err)
+            self.assertEqual(run([os.path.join(d, "missing.png")])[0], 2)
+        self.assertEqual(run([])[0], 2)
+        self.assertEqual(run([self.path("01_clean_rgb.png"), "--budget", "-5"])[0], 2)
+        self.assertEqual(run([self.path("01_clean_rgb.png"), "--budget", "x"])[0], 2)
+
+    def test_bad_file_beats_budget(self):
+        code, _, _ = run([self.path("02_unused_alpha.png"), os.path.join(FIX, "nope.png"),
+                          "--budget", "0"])
+        self.assertEqual(code, 2)
+
+    def test_never_modifies_input(self):
+        def snap():
+            out = {}
+            for n in sorted(os.listdir(FIX)):
+                with open(self.path(n), "rb") as f:
+                    out[n] = f.read()
+            return out
+        before = snap()
+        run([self.path(n) for n in before])
+        after = snap()
+        self.assertEqual(before, after)
+
+
+if __name__ == "__main__":
+    unittest.main()
