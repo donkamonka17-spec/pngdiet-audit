@@ -86,6 +86,8 @@ The last lines are `total estimated savings: 1396 bytes`, `over budget: 1396 > 1
 `exit=1`. Here the savings are all `ancillary_metadata` (iCCP, tEXt, zTXt, iTXt, eXIf,
 tIME; pHYs is listed as not counted). A budget of 1396 or more would exit 0.
 
+Text taken from the files you scan is printed escaped so that a crafted name cannot fake an output line or drive a terminal: Control characters and non-ASCII characters in file names and error messages are shown as `\xNN` (`\uNNNN` and `\UNNNNNNNN` for higher code points); printable ASCII, including the backslash, is unchanged. Ordinary names print exactly as before; the escape is not reversible (a literal backslash is not doubled). Command-line usage errors that quote an argument go through the same escape.
+
 ### When not to trust the numbers
 
 - Estimates assume zlib level 6; a file made at level 1 or 9 can be off by up to about 35%,

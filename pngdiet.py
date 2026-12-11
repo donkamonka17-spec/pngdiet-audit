@@ -9,6 +9,30 @@ import struct
 import sys
 import zlib
 
+
+def esc(s):
+    """Make text taken from a file name or file content safe to print on one line.
+
+    Printable ASCII (space to tilde, backslash included) is kept as is. Every other
+    character becomes a backslash escape: \\xNN for code points below 256 (and for the
+    bytes Python smuggles into a name as lone surrogates), \\uNNNN above that, \\UNNNNNNNN
+    beyond the BMP. Newline, CR, ESC and BEL can no longer start a fake output line or
+    drive a terminal. A literal backslash is not doubled, so the mapping is not reversible."""
+    out = []
+    for ch in str(s):
+        o = ord(ch)
+        if 0x20 <= o <= 0x7E:
+            out.append(ch)
+        elif o < 0x100:
+            out.append("\\x%02x" % o)
+        elif 0xDC80 <= o <= 0xDCFF:
+            out.append("\\x%02x" % (o - 0xDC00))
+        elif o < 0x10000:
+            out.append("\\u%04x" % o)
+        else:
+            out.append("\\U%08x" % o)
+    return "".join(out)
+
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 COLOR_NAMES = {0: "grayscale", 2: "RGB", 3: "palette", 4: "grayscale+alpha", 6: "RGBA"}
@@ -311,7 +335,7 @@ class Audit:
 def describe(path, a):
     ih = a.ihdr
     lines = ["%s: %d bytes, %dx%d, bit depth %d, color type %d (%s)%s" % (
-        path, a.size, ih["width"], ih["height"], ih["depth"], ih["ct"],
+        esc(path), a.size, ih["width"], ih["height"], ih["depth"], ih["ct"],
         COLOR_NAMES[ih["ct"]], ", interlaced" if ih["interlace"] else "")]
     if a.ancillary:
         lines.append("  ancillary chunks (bytes on disk incl. 12 bytes framing):")
@@ -331,8 +355,17 @@ def describe(path, a):
     return lines
 
 
+class _Parser(argparse.ArgumentParser):
+    """ArgumentParser whose usage errors print the message through esc(), so an odd
+    command-line argument cannot put raw control characters on stderr."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(2, "%s: error: %s\n" % (self.prog, esc(message)))
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(
+    ap = _Parser(
         prog="pngdiet.py",
         description="Report estimated byte savings for PNG files. Never rewrites anything.")
     ap.add_argument("files", nargs="+", help="PNG files to audit")
@@ -359,7 +392,7 @@ def main(argv=None):
                 data = f.read()
             a = Audit(data, args.max_pixels)
         except (OSError, PngError) as e:
-            print("error: %s: %s" % (path, e), file=sys.stderr)
+            print(esc("error: %s: %s" % (path, e)), file=sys.stderr)
             bad = True
             continue
         print("\n".join(describe(path, a)))

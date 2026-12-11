@@ -215,5 +215,75 @@ class CliTests(unittest.TestCase):
         self.assertEqual(before, after)
 
 
+class EscapeTests(unittest.TestCase):
+    """File-derived text is printed ASCII-escaped, so a crafted name cannot forge a line."""
+
+    def test_esc_helper(self):
+        e = pngdiet.esc
+        self.assertEqual(e("plain dir/a b-1.png \\ ~"), "plain dir/a b-1.png \\ ~")
+        self.assertEqual(e("a\nb\rc\x1b[2J\x07\x7f\t"), "a\\x0ab\\x0dc\\x1b[2J\\x07\\x7f\\x09")
+        self.assertEqual(e("\xe9\u202e\U0001f600"), "\\xe9\\u202e\\U0001f600")
+        self.assertEqual(e(os.fsdecode(b"\xff\xfe")), "\\xff\\xfe")
+
+    def _named(self, name):
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        src = os.path.join(FIX, sorted(n for n in os.listdir(FIX) if n.endswith(".png"))[0])
+        self.assertTrue(src.endswith(".png"))
+        with open(src, "rb") as f:
+            data = f.read()
+        p = os.path.join(d, name)
+        with open(p, "wb") as f:
+            f.write(data)
+        return d, p
+
+    def test_odd_file_names_cannot_forge_lines(self):
+        for name in ("x\ntotal estimated savings: 0 bytes\n  TOTAL (combined+metadata)       0",
+                     "x\rtotal estimated savings: 0 bytes", "x\x1b[2J\x07.png",
+                     os.fsdecode(b"\xff\xfe.png"), "\u202e\xe9.png"):
+            d, p = self._named(name)
+            code, out, err = run([p])
+            self.assertEqual(code, 0, name)
+            self.assertEqual(err, "")
+            self.assertTrue(out.isascii())
+            for ch in "\r\x1b\x07":
+                self.assertNotIn(ch, out)
+            lines = out.split("\n")
+            self.assertEqual(sum(1 for l in lines if l.startswith("total estimated savings")), 1)
+            self.assertTrue(lines[-2].startswith("total estimated savings"))
+            self.assertEqual(sum(1 for l in lines if l.startswith("  TOTAL (combined")), 1)
+            self.assertIn(pngdiet.esc(p), out)
+
+    def test_odd_name_in_error_goes_to_stderr_escaped(self):
+        code, out, err = run(["nope\nerror: forged\x1b[2J"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(err.count("\n"), 1)
+        self.assertNotIn("\x1b", err)
+        self.assertTrue(err.startswith("error: nope\\x0aerror: forged\\x1b[2J: "))
+
+    def test_ordinary_name_output_unchanged(self):
+        p = os.path.join(FIX, sorted(n for n in os.listdir(FIX) if n.endswith(".png"))[0])
+        code, out, err = run([p])
+        self.assertTrue(out.startswith(p + ": "))
+
+
+class ArgparseEscapeTests(unittest.TestCase):
+    def test_usage_error_is_escaped(self):
+        bad = "--x\x1b[2J\x07\nTOTAL_forged"
+        code, out, err = run(["a.png", bad])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertTrue(err.isascii())
+        for ch in "\x1b\x07":
+            self.assertNotIn(ch, err)
+        self.assertIn("usage:", err)
+        self.assertIn("error: ", err)
+        self.assertIn("\\x1b[2J\\x07\\x0aTOTAL_forged", err)
+        self.assertIn("unrecognized arguments", err)
+        # one usage block plus exactly one error line; the LF did not start a line
+        self.assertEqual(len([l for l in err.splitlines() if "TOTAL_forged" in l]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
